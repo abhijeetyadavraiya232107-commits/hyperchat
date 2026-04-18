@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>hyper
+        Chat - Pro</title>
+
+    <!-- Google Fonts: Poppins -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Lottie Player for Animations -->
+    <script src="https://unpkg.com/@lottiefiles/lottie-player@latest/dist/lottie-player.js"></script>
+
+    <!-- Firebase V8 Compat (Perfect for vanilla JS Single File) -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        /* CSS VARIABLES & NEON THEME */
+        :root {
+            --bg-color: #050508;
+            --glass-bg: rgba(255, 255, 255, 0.03);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --neon-blue: #00f3ff;
+            --neon-purple: #bc13fe;
+            --text-main: #ffffff;
+            --text-muted: #888899;
+            --error: #ff3366;
+            --success: #00ff88;
+        }
+
+        * {
+            margin: 0; padding: 0; box-sizing: border-box;
+            font-family: 'Poppins', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            overflow: hidden;
+            width: 100vw; height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        /* DYNAMIC GLOWING BACKGROUND */
+        .bg-glow {
+            position: absolute; width: 300px; height: 300px;
+            background: radial-gradient(circle, var(--neon-purple) 0%, transparent 70%);
+            filter: blur(80px); opacity: 0.3; z-index: -1;
+            animation: float 10s infinite alternate;
+        }
+        .bg-glow:nth-child(2) {
+            background: radial-gradient(circle, var(--neon-blue) 0%, transparent 70%);
+            bottom: -50px; right: -50px; animation-delay: -5s;
+        }
+
+        /* SCREENS & NAVIGATION */
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; flex-direction: column; background: var(--bg-color);
+            z-index: 10; transition: transform 0.3s ease, opacity 0.3s ease;
+        }
+        .screen.active { display: flex; animation: fadeSlideIn 0.4s ease forwards; }
+
+        /* GLASSMORPHISM UTILS */
+        .glass {
+            background: var(--glass-bg); backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px); border: 1px solid var(--glass-border);
+        }
+
+        /* INPUTS & BUTTONS */
+        .input-group { margin-bottom: 20px; position: relative; }
+        .input-group i { position: absolute; left: 15px; top: 15px; color: var(--text-muted); }
+        input {
+            width: 100%; padding: 15px 15px 15px 45px; border-radius: 12px;
+            background: rgba(0,0,0,0.4); border: 1px solid var(--glass-border);
+            color: white; font-size: 14px; outline: none; transition: 0.3s;
+        }
+        input:focus {
+            border-color: var(--neon-blue);
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.3);
+        }
+        .btn {
+            width: 100%; padding: 15px; border-radius: 12px; border: none;
+            background: linear-gradient(45deg, var(--neon-blue), var(--neon-purple));
+            color: white; font-weight: 600; font-size: 16px;
+            cursor: pointer; position: relative; overflow: hidden;
+            box-shadow: 0 5px 15px rgba(188, 19, 254, 0.3); transition: 0.3s;
+        }
+        .btn:active { transform: scale(0.95); }
+
+        /* AUTH SCREEN */
+        #auth-screen { padding: 30px; justify-content: center; z-index: 100; }
+        .auth-container { text-align: center; }
+        .auth-container h1 { font-size: 32px; margin-bottom: 5px; text-shadow: 0 0 10px var(--neon-blue); }
+        .auth-container p { color: var(--text-muted); margin-bottom: 30px; }
+        .auth-toggle { margin-top: 20px; color: var(--text-muted); font-size: 14px; }
+        .auth-toggle span { color: var(--neon-blue); cursor: pointer; font-weight: 500; }
+
+        /* MAIN APP UI */
+        .header {
+            padding: 20px; display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid var(--glass-border); z-index: 20;
+        }
+        .header h2 { font-size: 20px; background: -webkit-linear-gradient(var(--neon-blue), var(--neon-purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        
+        .content-area { flex: 1; overflow-y: auto; padding: 10px; padding-bottom: 80px; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: popIn 0.3s ease; }
+
+        /* BOTTOM NAV */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; width: 100%;
+            height: 70px; display: flex; justify-content: space-around; align-items: center;
+            border-top: 1px solid var(--glass-border); z-index: 50; padding-bottom: env(safe-area-inset-bottom);
+        }
+        .nav-item {
+            color: var(--text-muted); font-size: 24px; cursor: pointer; transition: 0.3s;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .nav-item.active { color: var(--neon-blue); text-shadow: 0 0 10px var(--neon-blue); transform: translateY(-5px); }
+        .nav-item span { font-size: 10px; margin-top: 5px; font-weight: 500; }
+
+        /* USER LIST ITEMS */
+        .user-item {
+            display: flex; align-items: center; padding: 15px; border-radius: 15px;
+            margin-bottom: 10px; cursor: pointer; transition: 0.2s;
+        }
+        .user-item:active { background: rgba(255,255,255,0.05); transform: scale(0.98); }
+        .avatar { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; border: 2px solid var(--glass-border); }
+        .user-info { margin-left: 15px; flex: 1; }
+        .user-name { font-weight: 600; font-size: 16px; }
+        .last-msg { font-size: 13px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-muted); margin-left: auto; }
+        .status-dot.online { background: var(--success); box-shadow: 0 0 8px var(--success); }
+
+        /* CHAT SCREEN */
+        #chat-screen { z-index: 60; }
+        .chat-header { display: flex; align-items: center; padding: 15px; border-bottom: 1px solid var(--glass-border); }
+        .back-btn { font-size: 20px; margin-right: 15px; cursor: pointer; }
+        .chat-header .avatar { width: 40px; height: 40px; }
+        .chat-header-info { margin-left: 10px; flex: 1; }
+        .chat-header-info h3 { font-size: 16px; }
+        .chat-header-info p { font-size: 11px; color: var(--neon-blue); }
+        .call-btn { font-size: 20px; color: var(--neon-purple); cursor: pointer; padding: 10px; }
+
+        .chat-messages { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; }
+        .msg-bubble {
+            max-width: 75%; padding: 12px 16px; border-radius: 20px; font-size: 14px;
+            position: relative; animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            word-wrap: break-word; cursor: pointer;
+        }
+        .msg-left { align-self: flex-start; background: #1a1a2e; border-bottom-left-radius: 4px; }
+        .msg-right { align-self: flex-end; background: linear-gradient(135deg, #004d66, #3a0ca3); border-bottom-right-radius: 4px; }
+        .msg-time { font-size: 10px; color: rgba(255,255,255,0.5); margin-top: 5px; text-align: right; display: block; }
+        .msg-tick { margin-left: 5px; font-size: 10px; }
+        .tick-seen { color: var(--neon-blue); }
+
+        .chat-input-area {
+            padding: 10px 15px; border-top: 1px solid var(--glass-border);
+            display: flex; align-items: center; gap: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom));
+        }
+        .chat-input-area input { border-radius: 25px; padding-left: 20px; border: none; background: rgba(255,255,255,0.08); }
+        .send-btn {
+            width: 45px; height: 45px; border-radius: 50%; background: var(--neon-blue);
+            color: black; display: flex; justify-content: center; align-items: center;
+            border: none; cursor: pointer; transition: 0.2s; box-shadow: 0 0 10px rgba(0,243,255,0.5);
+        }
+        .send-btn:active { transform: scale(0.9); }
+
+        /* TYPING INDICATOR */
+        .typing-indicator { display: none; align-items: center; gap: 4px; padding: 10px; align-self: flex-start; background: #1a1a2e; border-radius: 20px; border-bottom-left-radius: 4px; margin-top: -5px; }
+        .dot { width: 6px; height: 6px; background: var(--neon-blue); border-radius: 50%; animation: typeBounce 1.4s infinite ease-in-out both; }
+        .dot:nth-child(1) { animation-delay: -0.32s; }
+        .dot:nth-child(2) { animation-delay: -0.16s; }
+
+        /* VIDEO CALL SCREEN */
+        #call-screen { z-index: 100; background: black; }
+        .video-container { position: relative; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+        #remote-video { width: 100%; height: 100%; object-fit: cover; }
+        #local-video {
+            position: absolute; top: 20px; right: 20px; width: 100px; height: 150px;
+            object-fit: cover; border-radius: 12px; border: 2px solid var(--neon-blue);
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.4); z-index: 101; background: #222;
+        }
+        .call-controls {
+            position: absolute; bottom: 40px; width: 100%; display: flex;
+            justify-content: center; gap: 25px; z-index: 102; padding-bottom: env(safe-area-inset-bottom);
+        }
+        .ctrl-btn {
+            width: 60px; height: 60px; border-radius: 50%; border: none; cursor: pointer;
+            font-size: 24px; color: white; display: flex; justify-content: center; align-items: center;
+            backdrop-filter: blur(10px); transition: 0.3s;
+        }
+        .btn-mute, .btn-cam { background: rgba(255, 255, 255, 0.2); }
+        .btn-end { background: var(--error); box-shadow: 0 0 15px var(--error); animation: pulseRed 2s infinite; }
+        .ctrl-btn:active { transform: scale(0.9); }
+        .call-status-overlay { position: absolute; top: 40%; width: 100%; text-align: center; text-shadow: 0 2px 4px rgba(0,0,0,0.8); z-index: 100; }
+        .call-status-overlay h2 { font-size: 28px; }
+        .call-status-overlay p { font-size: 16px; color: var(--neon-blue); }
+
+        /* INCOMING CALL SCREEN */
+        #incoming-screen { z-index: 150; background: rgba(0,0,0,0.85); backdrop-filter: blur(15px); justify-content: center; align-items: center; }
+        .caller-avatar { width: 120px; height: 120px; border-radius: 50%; border: 3px solid var(--neon-purple); box-shadow: 0 0 30px rgba(188, 19, 254, 0.6); animation: pulsePurple 1.5s infinite; margin-bottom: 20px; object-fit: cover; }
+        .incoming-actions { display: flex; gap: 40px; margin-top: 50px; }
+        .btn-accept { background: var(--success); box-shadow: 0 0 20px var(--success); color: black; }
+        .btn-reject { background: var(--error); box-shadow: 0 0 20px var(--error); }
+        .inc-btn { width: 70px; height: 70px; border-radius: 50%; border: none; font-size: 28px; cursor: pointer; display: flex; justify-content: center; align-items: center; color: white;}
+        .inc-btn.btn-accept { animation: pulseGreen 1.5s infinite; }
+
+        /* TOAST NOTIFICATION */
+        #toast {
+            position: fixed; top: -50px; left: 50%; transform: translateX(-50%);
+            background: rgba(255,255,255,0.1); backdrop-filter: blur(10px);
+            padding: 10px 20px; border-radius: 20px; border: 1px solid var(--glass-border);
+            color: white; font-size: 14px; z-index: 1000; transition: top 0.4s ease;
+        }
+
+        /* ANIMATIONS */
+        @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes popIn { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        @keyframes float { 0% { transform: translate(0, 0); } 100% { transform: translate(30px, 50px); } }
+        @keyframes typeBounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+        @keyframes pulseRed { 0% { box-shadow: 0 0 0 0 rgba(255, 51, 102, 0.7); } 70% { box-shadow: 0 0 0 15px rgba(255, 51, 102, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 51, 102, 0); } }
+        @keyframes pulseGreen { 0% { box-shadow: 0 0 0 0 rgba(0, 255, 136, 0.7); } 70% { box-shadow: 0 0 0 20px rgba(0, 255, 136, 0); } 100% { box-shadow: 0 0 0 0 rgba(0, 255, 136, 0); } }
+        @keyframes pulsePurple { 0% { box-shadow: 0 0 0 0 rgba(188, 19, 254, 0.7); } 70% { box-shadow: 0 0 0 25px rgba(188, 19, 254, 0); } 100% { box-shadow: 0 0 0 0 rgba(188, 19, 254, 0); } }
+    </style>
+</head>
+<body>
+
+    <!-- Background Glow Elements -->
+    <div class="bg-glow"></div>
+    <div class="bg-glow"></div>
+
+    <!-- Toast Notification -->
+    <div id="toast">Message</div>
+
+    <!-- ================= AUTH SCREEN ================= -->
+    <div id="auth-screen" class="screen active">
+        <div class="auth-container glass" style="padding: 30px; border-radius: 20px;">
+            <lottie-player src="https://assets2.lottiefiles.com/packages/lf20_q5pk6p1k.json" background="transparent" speed="1" style="width: 150px; height: 150px; margin: 0 auto;" loop autoplay></lottie-player>
+            <h1>hyperchat
+            </h1>
+            <p id="auth-subtitle">Welcome Back!</p>
+
+            <form id="auth-form" onsubmit="handleAuth(event)">
+                <div id="register-fields" style="display: none;">
+                    <div class="input-group">
+                        <i class="fas fa-user"></i>
+                        <input type="text" id="auth-name" placeholder="Full Name">
+                    </div>
+                    <div class="input-group">
+                        <i class="fas fa-image"></i>
+                        <input type="url" id="auth-pic" placeholder="Profile Image URL">
+                    </div>
+                </div>
+                <div class="input-group">
+                    <i class="fas fa-envelope"></i>
+                    <input type="email" id="auth-email" placeholder="Email" required>
+                </div>
+                <div class="input-group">
+                    <i class="fas fa-lock"></i>
+                    <input type="password" id="auth-password" placeholder="Password" required>
+                </div>
+                <button type="submit" class="btn" id="auth-btn">Login</button>
+            </form>
+
+            <div class="auth-toggle">
+                <span id="toggle-auth-text" onclick="toggleAuthMode()">Don't have an account? Sign Up</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MAIN APP SCREEN ================= -->
+    <div id="main-screen" class="screen">
+        <div class="header glass">
+            <h2>hyperChat</h2>
+            <img src="" id="my-mini-avatar" class="avatar" style="width: 35px; height: 35px;">
+        </div>
+
+        <div class="content-area">
+            <!-- Chats Tab -->
+            <div id="tab-chats" class="tab-content active">
+                <div id="recent-chats-list">
+                    <!-- Dynamic chat list -->
+                    <div style="text-align:center; padding-top:50px; color:#888;">
+                        <lottie-player src="https://assets9.lottiefiles.com/packages/lf20_ttvteyvs.json" background="transparent" speed="1" style="width: 120px; height: 120px; margin: 0 auto;" loop autoplay></lottie-player>
+                        No recent chats. Search contacts to start.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contacts Tab -->
+            <div id="tab-contacts" class="tab-content">
+                <div class="input-group" style="margin-bottom: 10px;">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="search-user" placeholder="Search users by name..." onkeyup="searchContacts()">
+                </div>
+                <div id="all-users-list">
+                    <!-- Dynamic user list -->
+                </div>
+            </div>
+
+            <!-- Profile Tab -->
+            <div id="tab-profile" class="tab-content">
+                <div class="glass" style="padding: 20px; border-radius: 15px; text-align: center;">
+                    <img src="" id="profile-avatar" class="avatar" style="width: 100px; height: 100px; margin-bottom: 15px;">
+                    <h3 id="profile-name">Name</h3>
+                    <p id="profile-email" style="color: var(--text-muted); font-size: 13px; margin-bottom: 20px;">email@test.com</p>
+                    
+                    <div class="input-group">
+                        <i class="fas fa-image"></i>
+                        <input type="url" id="update-pic-url" placeholder="New Profile Image URL">
+                    </div>
+                    <button class="btn" onclick="updateProfilePic()" style="margin-bottom: 15px;">Update Picture</button>
+                    <button class="btn" onclick="logout()" style="background: var(--error); box-shadow: 0 5px 15px rgba(255, 51, 102, 0.3);">Logout</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Navigation -->
+        <div class="bottom-nav glass">
+            <div class="nav-item active" onclick="switchTab('chats', this)">
+                <i class="fas fa-comment-dots"></i><span>Chats</span>
+            </div>
+            <div class="nav-item" onclick="switchTab('contacts', this)">
+                <i class="fas fa-users"></i><span>Contacts</span>
+            </div>
+            <div class="nav-item" onclick="switchTab('profile', this)">
+                <i class="fas fa-user"></i><span>Profile</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= CHAT ROOM SCREEN ================= -->
+    <div id="chat-screen" class="screen">
+        <div class="chat-header glass">
+            <i class="fas fa-arrow-left back-btn" onclick="closeChat()"></i>
+            <img src="" id="chat-user-avatar" class="avatar">
+            <div class="chat-header-info">
+                <h3 id="chat-user-name">User</h3>
+                <p id="chat-user-status">Offline</p>
+            </div>
+            <i class="fas fa-video call-btn" onclick="startVideoCall()"></i>
+        </div>
+
+        <div class="chat-messages" id="chat-messages">
+            <!-- Messages go here -->
+            <div class="typing-indicator" id="typing-indicator">
+                <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+            </div>
+        </div>
+
+        <div class="chat-input-area glass">
+            <input type="text" id="msg-input" placeholder="Type a message..." oninput="handleTyping()" onkeypress="if(event.key === 'Enter') sendMessage()">
+            <button class="send-btn" onclick="sendMessage()"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+    <!-- ================= VIDEO CALL SCREEN ================= -->
+    <div id="call-screen" class="screen">
+        <div class="video-container">
+            <video id="remote-video" autoplay playsinline></video>
+            <video id="local-video" autoplay playsinline muted></video>
+            
+            <div class="call-status-overlay" id="call-status-overlay">
+                <h2 id="call-peer-name">User Name</h2>
+                <p id="call-status-text">Calling...</p>
+            </div>
+
+            <div class="call-controls">
+                <button class="ctrl-btn btn-mute" onclick="toggleMute()" id="btn-mute"><i class="fas fa-microphone"></i></button>
+                <button class="ctrl-btn btn-end" onclick="endCall()"><i class="fas fa-phone-slash"></i></button>
+                <button class="ctrl-btn btn-cam" onclick="toggleVideo()" id="btn-cam"><i class="fas fa-video"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= INCOMING CALL SCREEN ================= -->
+    <div id="incoming-screen" class="screen">
+        <img src="" id="incoming-avatar" class="caller-avatar">
+        <h2 id="incoming-name" style="font-size: 24px; margin-bottom: 5px;">User Name</h2>
+        <p style="color: var(--neon-blue);">Incoming Video Call...</p>
+
+        <div class="incoming-actions">
+            <button class="inc-btn btn-reject" onclick="rejectCall()"><i class="fas fa-phone-slash"></i></button>
+            <button class="inc-btn btn-accept" onclick="acceptCall()"><i class="fas fa-phone"></i></button>
+        </div>
+        <audio id="ringtone" loop src="https://assets.mixkit.co/sfx/preview/mixkit-phone-ring-1354.mp3"></audio>
+    </div>
+
+    <!-- ================= JAVASCRIPT LOGIC ================= -->
+    <script>
+        /* 
+           =========================================================
+           FIREBASE CONFIGURATION
+           Yahan apna Firebase Project Config daalein.
+           Realtime Database aur Authentication enable karna na bhoolein.
+           =========================================================
+        */
+         const firebaseConfig = {
+  apiKey: "AIzaSyCqGPji_kZHaLLxbeEz03dGtuwmG0OumeU",
+  authDomain: "hyperchat-c2fa4.firebaseapp.com",
+  databaseURL: "https://hyperchat-c2fa4-default-rtdb.firebaseio.com",
+  projectId: "hyperchat-c2fa4",
+  storageBucket: "hyperchat-c2fa4.firebasestorage.app",
+  messagingSenderId: "896658663128",
+  appId: "1:896658663128:web:fa900b74e8e68be6ec19ad",
+  measurementId: "G-1QLSGD9Q1R"
+};
+
+        // Initialize Firebase (Agar dummy config fail ho jaye app rokne se bachane ke liye try-catch)
+        try {
+            firebase.initializeApp(firebaseConfig);
+        } catch (e) {
+            console.error("Firebase Init Error:", e);
+        }
+
+        const auth = firebase.auth();
+        const db = firebase.database();
+
+        // Global State Vars
+        let currentUser = null;
+        let userData = null;
+        let isLoginMode = true;
+        let activeChatUser = null;
+        let currentChatId = null;
+        let usersList = [];
+        let typingTimeout = null;
+
+        // WebRTC Vars
+        let localStream;
+        let remoteStream;
+        let peerConnection;
+        let isCalling = false;
+        let activeCallId = null;
+        const servers = {
+            iceServers: [
+                { urls: ['stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] }
+            ]
+        };
+
+        // DOM Elements
+        const screens = {
+            auth: document.getElementById('auth-screen'),
+            main: document.getElementById('main-screen'),
+            chat: document.getElementById('chat-screen'),
+            call: document.getElementById('call-screen'),
+            incoming: document.getElementById('incoming-screen')
+        };
+
+        // --- UTILS ---
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.style.top = '20px';
+            setTimeout(() => toast.style.top = '-50px', 3000);
+        }
+
+        function switchScreen(screenName) {
+            Object.values(screens).forEach(s => s.classList.remove('active'));
+            screens[screenName].classList.add('active');
+        }
+
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // --- AUTHENTICATION ---
+        function toggleAuthMode() {
+            isLoginMode = !isLoginMode;
+            document.getElementById('register-fields').style.display = isLoginMode ? 'none' : 'block';
+            document.getElementById('auth-btn').innerText = isLoginMode ? 'Login' : 'Sign Up';
+            document.getElementById('auth-subtitle').innerText = isLoginMode ? 'Welcome Back!' : 'Create an Account';
+            document.getElementById('toggle-auth-text').innerText = isLoginMode ? "Don't have an account? Sign Up" : "Already have an account? Login";
+        }
+
+        async function handleAuth(e) {
+            e.preventDefault();
+            const email = document.getElementById('auth-email').value;
+            const pass = document.getElementById('auth-password').value;
+            const btn = document.getElementById('auth-btn');
+            btn.innerText = "Processing...";
+
+            try {
+                if (isLoginMode) {
+                    await auth.signInWithEmailAndPassword(email, pass);
+                } else {
+                    const name = document.getElementById('auth-name').value;
+                    const pic = document.getElementById('auth-pic').value || 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+                    if(!name) { showToast("Name is required"); btn.innerText="Sign Up"; return; }
+                    
+                    const res = await auth.createUserWithEmailAndPassword(email, pass);
+                    await db.ref('users/' + res.user.uid).set({
+                        uid: res.user.uid,
+                        name: name,
+                        email: email,
+                        pic: pic,
+                        status: 'online',
+                        lastSeen: firebase.database.ServerValue.TIMESTAMP
+                    });
+                }
+            } catch (error) {
+                showToast(error.message);
+                btn.innerText = isLoginMode ? "Login" : "Sign Up";
+            }
+        }
+
+        function logout() {
+            if(currentUser) {
+                db.ref('users/' + currentUser.uid).update({ status: 'offline', lastSeen: firebase.database.ServerValue.TIMESTAMP });
+            }
+            auth.signOut();
+        }
+
+        // --- MAIN APP INIT ---
+        auth.onAuthStateChanged(async (user) => {
+            if (user) {
+                currentUser = user;
+                // Fetch User Data
+                db.ref('users/' + user.uid).on('value', snap => {
+                    userData = snap.val();
+                    if(userData) {
+                        document.getElementById('my-mini-avatar').src = userData.pic;
+                        document.getElementById('profile-avatar').src = userData.pic;
+                        document.getElementById('profile-name').innerText = userData.name;
+                        document.getElementById('profile-email').innerText = userData.email;
+                    }
+                });
+
+                // Manage Presence (Online/Offline)
+                const userStatusRef = db.ref('users/' + user.uid);
+                db.ref('.info/connected').on('value', function(snapshot) {
+                    if (snapshot.val() == false) return;
+                    userStatusRef.onDisconnect().update({ status: 'offline', lastSeen: firebase.database.ServerValue.TIMESTAMP });
+                    userStatusRef.update({ status: 'online' });
+                });
+
+                loadContacts();
+                loadRecentChats();
+                listenForCalls();
+                switchScreen('main');
+            } else {
+                currentUser = null;
+                switchScreen('auth');
+            }
+        });
+
+        // --- UI NAVIGATION ---
+        function switchTab(tabId, el) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById('tab-' + tabId).classList.add('active');
+            el.classList.add('active');
+        }
+
+        async function updateProfilePic() {
+            const newPic = document.getElementById('update-pic-url').value;
+            if(newPic && currentUser) {
+                await db.ref('users/' + currentUser.uid).update({ pic: newPic });
+                showToast("Profile Picture Updated!");
+                document.getElementById('update-pic-url').value = '';
+            }
+        }
+
+        // --- USERS & CONTACTS ---
+        function loadContacts() {
+            db.ref('users').on('value', snap => {
+                usersList = [];
+                const allUsersHTML = [];
+                snap.forEach(child => {
+                    const u = child.val();
+                    if(u.uid !== currentUser.uid) {
+                        usersList.push(u);
+                        allUsersHTML.push(createUserCard(u));
+                    }
+                });
+                document.getElementById('all-users-list').innerHTML = allUsersHTML.join('');
+            });
+        }
+
+        function searchContacts() {
+            const q = document.getElementById('search-user').value.toLowerCase();
+            const filtered = usersList.filter(u => u.name.toLowerCase().includes(q));
+            document.getElementById('all-users-list').innerHTML = filtered.map(u => createUserCard(u)).join('');
+        }
+
+        function createUserCard(u) {
+            const statusClass = u.status === 'online' ? 'online' : '';
+            // HTML ko string mein convert karke pass karna (escape quotes)
+            const userStr = encodeURIComponent(JSON.stringify(u));
+            return `
+                <div class="user-item glass" onclick="openChat('${userStr}')">
+                    <img src="${u.pic}" class="avatar">
+                    <div class="user-info">
+                        <div class="user-name">${u.name}</div>
+                    </div>
+                    <div class="status-dot ${statusClass}"></div>
+                </div>
+            `;
+        }
+
+        // --- CHAT SYSTEM ---
+        function getChatId(uid1, uid2) {
+            return uid1 < uid2 ? uid1 + '_' + uid2 : uid2 + '_' + uid1;
+        }
+
+        function openChat(userStrEncoded) {
+            activeChatUser = JSON.parse(decodeURIComponent(userStrEncoded));
+            currentChatId = getChatId(currentUser.uid, activeChatUser.uid);
+            
+            document.getElementById('chat-user-name').innerText = activeChatUser.name;
+            document.getElementById('chat-user-avatar').src = activeChatUser.pic;
+            
+            // Listen to friend's status
+            db.ref('users/' + activeChatUser.uid).on('value', snap => {
+                const u = snap.val();
+                if(u) document.getElementById('chat-user-status').innerText = u.status === 'online' ? 'Online' : 'Offline';
+            });
+
+            // Listen to Typing Indicator
+            db.ref('chats/' + currentChatId + '/typing/' + activeChatUser.uid).on('value', snap => {
+                document.getElementById('typing-indicator').style.display = snap.val() ? 'flex' : 'none';
+                scrollToBottom();
+            });
+
+            loadMessages();
+            switchScreen('chat');
+        }
+
+        function closeChat() {
+            activeChatUser = null;
+            currentChatId = null;
+            db.ref('chats').off(); // Remove listeners
+            switchScreen('main');
+        }
+
+        let chatListener = null;
+        function loadMessages() {
+            const msgContainer = document.getElementById('chat-messages');
+            msgContainer.innerHTML = '<div class="typing-indicator" id="typing-indicator"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+            
+            if(chatListener) db.ref('chats/' + currentChatId + '/messages').off('child_added', chatListener);
+
+            chatListener = db.ref('chats/' + currentChatId + '/messages').on('child_added', snap => {
+                const msg = snap.val();
+                const isMe = msg.sender === currentUser.uid;
+                const bubbleClass = isMe ? 'msg-right' : 'msg-left';
+                
+                // Read receipt update
+                if(!isMe && msg.status !== 'seen') {
+                    db.ref('chats/' + currentChatId + '/messages/' + snap.key).update({status: 'seen'});
+                }
+
+                let tickHTML = '';
+                if(isMe) {
+                    if(msg.status === 'sent') tickHTML = '<i class="fas fa-check msg-tick"></i>';
+                    else if(msg.status === 'delivered') tickHTML = '<i class="fas fa-check-double msg-tick"></i>';
+                    else tickHTML = '<i class="fas fa-check-double msg-tick tick-seen"></i>';
+                }
+
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `msg-bubble ${bubbleClass}`;
+                msgDiv.id = snap.key;
+                msgDiv.innerHTML = `
+                    ${msg.text}
+                    <span class="msg-time">${formatTime(msg.timestamp)} ${tickHTML}</span>
+                `;
+                
+                // Long press delete
+                let pressTimer;
+                msgDiv.addEventListener('touchstart', () => {
+                    pressTimer = window.setTimeout(() => deleteMessage(snap.key), 800);
+                });
+                msgDiv.addEventListener('touchend', () => clearTimeout(pressTimer));
+                msgDiv.addEventListener('dblclick', () => deleteMessage(snap.key));
+
+                msgContainer.insertBefore(msgDiv, document.getElementById('typing-indicator'));
+                scrollToBottom();
+            });
+
+            // Listen for status changes (ticks)
+            db.ref('chats/' + currentChatId + '/messages').on('child_changed', snap => {
+                const msg = snap.val();
+                if(msg.sender === currentUser.uid) {
+                    const el = document.getElementById(snap.key);
+                    if(el && msg.status === 'seen') {
+                        const timeSpan = el.querySelector('.msg-time');
+                        timeSpan.innerHTML = `${formatTime(msg.timestamp)} <i class="fas fa-check-double msg-tick tick-seen"></i>`;
+                    }
+                }
+            });
+        }
+
+        function scrollToBottom() {
+            const container = document.getElementById('chat-messages');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function handleTyping() {
+            if(!currentChatId) return;
+            const ref = db.ref('chats/' + currentChatId + '/typing/' + currentUser.uid);
+            ref.set(true);
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => ref.set(false), 1500);
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('msg-input');
+            const text = input.value.trim();
+            if(!text || !currentChatId) return;
+
+            const msgRef = db.ref('chats/' + currentChatId + '/messages').push();
+            const msgData = {
+                sender: currentUser.uid,
+                text: text,
+                timestamp: firebase.database.ServerValue.TIMESTAMP,
+                status: 'sent'
+            };
+            msgRef.set(msgData);
+            
+            // Update Recent Chat Node
+            const recentData = {
+                lastMsg: text,
+                timestamp: firebase.database.ServerValue.TIMESTAMP,
+                users: {
+                    [currentUser.uid]: true,
+                    [activeChatUser.uid]: true
+                }
+            };
+            db.ref('recentChats/' + currentChatId).set(recentData);
+
+            input.value = '';
+            db.ref('chats/' + currentChatId + '/typing/' + currentUser.uid).set(false);
+        }
+
+        function deleteMessage(msgKey) {
+            if(confirm("Delete this message?")) {
+                db.ref('chats/' + currentChatId + '/messages/' + msgKey).remove();
+                document.getElementById(msgKey).remove();
+            }
+        }
+
+        function loadRecentChats() {
+            db.ref('recentChats').on('value', snap => {
+                const recentList = document.getElementById('recent-chats-list');
+                let html = '';
+                let hasChats = false;
+
+                snap.forEach(child => {
+                    const chat = child.val();
+                    if(chat.users && chat.users[currentUser.uid]) {
+                        hasChats = true;
+                        // Find other user id
+                        const otherUserId = Object.keys(chat.users).find(id => id !== currentUser.uid);
+                        const otherUser = usersList.find(u => u.uid === otherUserId);
+                        
+                        if(otherUser) {
+                            const userStr = encodeURIComponent(JSON.stringify(otherUser));
+                            html += `
+                                <div class="user-item glass" onclick="openChat('${userStr}')">
+                                    <img src="${otherUser.pic}" class="avatar">
+                                    <div class="user-info">
+                                        <div class="user-name">${otherUser.name}</div>
+                                        <div class="last-msg">${chat.lastMsg}</div>
+                                    </div>
+                                    <div style="font-size:10px; color:var(--text-muted);">${formatTime(chat.timestamp)}</div>
+                                </div>
+                            `;
+                        }
+                    }
+                });
+
+                if(hasChats) recentList.innerHTML = html;
+            });
+        }
+
+        // ================= WEBRTC VIDEO CALLING LOGIC =================
+        
+        async function getMedia() {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                document.getElementById('local-video').srcObject = localStream;
+                return true;
+            } catch (err) {
+                showToast("Camera/Mic Permission Denied!");
+                console.error(err);
+                return false;
+            }
+        }
+
+        function setupPeerConnection() {
+            peerConnection = new RTCPeerConnection(servers);
+            remoteStream = new MediaStream();
+            document.getElementById('remote-video').srcObject = remoteStream;
+
+            // Add local tracks
+            localStream.getTracks().forEach(track => {
+                peerConnection.addTrack(track, localStream);
+            });
+
+            // Listen for remote tracks
+            peerConnection.ontrack = (event) => {
+                event.streams[0].getTracks().forEach(track => {
+                    remoteStream.addTrack(track);
+                });
+                document.getElementById('call-status-text').style.display = 'none'; // Hide "Calling..."
+            };
+
+            // ICE Candidates logic - Send to Firebase
+            peerConnection.onicecandidate = (event) => {
+                if (event.candidate && activeCallId) {
+                    db.ref(`calls/${activeCallId}/candidates/${currentUser.uid}`).push(event.candidate.toJSON());
+                }
+            };
+        }
+
+        async function startVideoCall() {
+            if(!activeChatUser) return;
+            isCalling = true;
+            activeCallId = getChatId(currentUser.uid, activeChatUser.uid);
+            
+            document.getElementById('call-peer-name').innerText = activeChatUser.name;
+            document.getElementById('call-status-text').innerText = "Calling...";
+            document.getElementById('call-status-text').style.display = 'block';
+            switchScreen('call');
+
+            const hasMedia = await getMedia();
+            if(!hasMedia) { endCall(); return; }
+
+            setupPeerConnection();
+
+            // Create Offer
+            const offerDescription = await peerConnection.createOffer();
+            await peerConnection.setLocalDescription(offerDescription);
+
+            const callData = {
+                offer: {
+                    type: offerDescription.type,
+                    sdp: offerDescription.sdp
+                },
+                callerId: currentUser.uid,
+                callerName: userData.name,
+                callerPic: userData.pic,
+                receiverId: activeChatUser.uid,
+                status: 'calling'
+            };
+
+            await db.ref(`calls/${activeCallId}`).set(callData);
+
+            // Listen for Answer
+            db.ref(`calls/${activeCallId}`).on('value', snap => {
+                const data = snap.val();
+                if(!data) { endCall(); return; } // Call ended
+                if(data.status === 'rejected') { showToast("Call Rejected"); endCall(); return; }
+                if(data.answer && !peerConnection.currentRemoteDescription) {
+                    const answerDescription = new RTCSessionDescription(data.answer);
+                    peerConnection.setRemoteDescription(answerDescription);
+                }
+            });
+
+            // Listen for remote ICE Candidates
+            db.ref(`calls/${activeCallId}/candidates/${activeChatUser.uid}`).on('child_added', snap => {
+                const candidate = new RTCIceCandidate(snap.val());
+                peerConnection.addIceCandidate(candidate);
+            });
+        }
+
+        let incomingCallData = null;
+        let ringtone = document.getElementById('ringtone');
+
+        function listenForCalls() {
+            // Listen on all active calls to see if I am receiver
+            db.ref('calls').on('child_added', snap => {
+                const call = snap.val();
+                if(call.receiverId === currentUser.uid && call.status === 'calling') {
+                    incomingCallData = call;
+                    activeCallId = snap.key;
+                    
+                    document.getElementById('incoming-name').innerText = call.callerName;
+                    document.getElementById('incoming-avatar').src = call.callerPic;
+                    ringtone.play();
+                    switchScreen('incoming');
+
+                    // If caller drops before I answer
+                    db.ref(`calls/${activeCallId}`).on('value', checkSnap => {
+                        if(!checkSnap.val()) {
+                            ringtone.pause();
+                            if(document.getElementById('incoming-screen').classList.contains('active')) {
+                                switchScreen('main');
+                            }
+                            if(isCalling) endCall();
+                        }
+                    });
+                }
+            });
+        }
+
+        async function acceptCall() {
+            ringtone.pause();
+            isCalling = true;
+            activeChatUser = { uid: incomingCallData.callerId, name: incomingCallData.callerName };
+            
+            document.getElementById('call-peer-name').innerText = incomingCallData.callerName;
+            document.getElementById('call-status-text').innerText = "Connecting...";
+            switchScreen('call');
+
+            const hasMedia = await getMedia();
+            if(!hasMedia) { rejectCall(); return; }
+
+            setupPeerConnection();
+
+            // Set Remote Desc from Offer
+            const offerDescription = new RTCSessionDescription(incomingCallData.offer);
+            await peerConnection.setRemoteDescription(offerDescription);
+
+            // Create Answer
+            const answerDescription = await peerConnection.createAnswer();
+            await peerConnection.setLocalDescription(answerDescription);
+
+            await db.ref(`calls/${activeCallId}`).update({
+                answer: { type: answerDescription.type, sdp: answerDescription.sdp },
+                status: 'answered'
+            });
+
+            // Listen for Caller ICE Candidates
+            db.ref(`calls/${activeCallId}/candidates/${incomingCallData.callerId}`).on('child_added', snap => {
+                const candidate = new RTCIceCandidate(snap.val());
+                peerConnection.addIceCandidate(candidate);
+            });
+        }
+
+        function rejectCall() {
+            ringtone.pause();
+            if(activeCallId) {
+                db.ref(`calls/${activeCallId}`).update({ status: 'rejected' });
+                setTimeout(() => db.ref(`calls/${activeCallId}`).remove(), 2000);
+            }
+            activeCallId = null;
+            incomingCallData = null;
+            switchScreen('main');
+        }
+
+        function endCall() {
+            isCalling = false;
+            if(peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+            if(localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                localStream = null;
+            }
+            if(activeCallId) {
+                db.ref(`calls/${activeCallId}`).off();
+                db.ref(`calls/${activeCallId}`).remove();
+                activeCallId = null;
+            }
+            
+            ringtone.pause();
+            // Wapas chat par jao agar open thi, warna main par
+            if(currentChatId) switchScreen('chat');
+            else switchScreen('main');
+        }
+
+        // Call Controls
+        let isMuted = false;
+        function toggleMute() {
+            if(!localStream) return;
+            isMuted = !isMuted;
+            localStream.getAudioTracks()[0].enabled = !isMuted;
+            const btn = document.getElementById('btn-mute');
+            btn.innerHTML = isMuted ? '<i class="fas fa-microphone-slash"></i>' : '<i class="fas fa-microphone"></i>';
+            btn.style.background = isMuted ? 'rgba(255,51,102,0.5)' : 'rgba(255,255,255,0.2)';
+        }
+
+        let isVideoOff = false;
+        function toggleVideo() {
+            if(!localStream) return;
+            isVideoOff = !isVideoOff;
+            localStream.getVideoTracks()[0].enabled = !isVideoOff;
+            const btn = document.getElementById('btn-cam');
+            btn.innerHTML = isVideoOff ? '<i class="fas fa-video-slash"></i>' : '<i class="fas fa-video"></i>';
+            btn.style.background = isVideoOff ? 'rgba(255,51,102,0.5)' : 'rgba(255,255,255,0.2)';
+        }
+    </script>
+</body>
+</html>
